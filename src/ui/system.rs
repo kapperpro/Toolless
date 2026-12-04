@@ -27,6 +27,8 @@ pub struct SystemView {
     picker: Option<Picker>,
     /// Gewählte Sicherungsdatei, die nach Bestätigung eingespielt wird.
     confirm_import: Option<std::path::PathBuf>,
+    /// Warnung vor dem Einschalten der Alpha-Funktion „Geräte“ ist offen.
+    confirm_devices: bool,
 }
 
 /// Kleine Vorschau einer Oberfläche mit der Palette `p`: Seitenleiste, Fläche, Karte, Akzent.
@@ -593,7 +595,7 @@ impl SystemView {
                 |ui| {
                     let current = Tab::ALL
                         .into_iter()
-                        .filter(|tab| *tab != Tab::System)
+                        .filter(|tab| *tab != Tab::System && tab.available())
                         .find(|tab| tab.key() == settings.start_tab)
                         .map_or(t("Zuletzt verwendet"), Tab::label);
                     egui::ComboBox::from_id_salt(ui.id().with("start_tab"))
@@ -606,7 +608,10 @@ impl SystemView {
                                     t("Zuletzt verwendet"),
                                 )
                                 .clicked();
-                            for tab in Tab::ALL.into_iter().filter(|tab| *tab != Tab::System) {
+                            for tab in Tab::ALL
+                                .into_iter()
+                                .filter(|tab| *tab != Tab::System && tab.available())
+                            {
                                 changed |= ui
                                     .selectable_value(
                                         &mut settings.start_tab,
@@ -629,6 +634,57 @@ impl SystemView {
                     changed |= theme::toggle(ui, &p, &mut settings.show_system_apps).changed();
                 },
             );
+        });
+
+        section(ui, &p, "Experimentell", |ui| {
+            let mut enabled = shared.settings.devices_enabled;
+            row(
+                ui,
+                &p,
+                "Geräte (Alpha)",
+                "Verbindet die Handy-App „Toolless Mobile“: Notizen, Snippets und Spotify auf dem Handy, Wake on LAN und Status. Fügt den Tab „Geräte“ hinzu.",
+                |ui| {
+                    if theme::toggle(ui, &p, &mut enabled).changed() {
+                        if enabled {
+                            // Erst nach der Warnung einschalten.
+                            self.confirm_devices = true;
+                        } else {
+                            shared.settings.devices_enabled = false;
+                            self.confirm_devices = false;
+                            changed = true;
+                        }
+                    }
+                },
+            );
+            if self.confirm_devices {
+                ui.add_space(4.0);
+                theme::card(&p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(t("Alpha-Funktion – funktioniert eventuell nicht"))
+                            .strong()
+                            .color(p.danger),
+                    );
+                    ui.label(
+                        theme::secondary(
+                            &p,
+                            t("Die Handy-Synchronisierung ist noch in Entwicklung. Verbindungen können fehlschlagen, und Änderungen an Notizen und Snippets vom Handy könnten verloren gehen – lege vorher eine Sicherung an. Toolless öffnet dafür die Ports 47800 und 47801 im Heimnetz; im WLAN wird unverschlüsselt übertragen."),
+                        )
+                        .size(12.5),
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if theme::primary_button(ui, &p, t("Trotzdem einschalten"), true).clicked() {
+                            shared.settings.devices_enabled = true;
+                            self.confirm_devices = false;
+                            changed = true;
+                        }
+                        if ui.button(t("Abbrechen")).clicked() {
+                            self.confirm_devices = false;
+                        }
+                    });
+                });
+            }
         });
 
         section(ui, &p, "Daten", |ui| {

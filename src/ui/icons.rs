@@ -91,6 +91,11 @@ pub fn draw(painter: &Painter, center: Pos2, size: f32, tab: Tab, color: Color32
             line(at(0.0, 0.0), at(0.0, -5.0));
             line(at(0.0, 0.0), at(3.5, 2.0));
         }
+        Tab::Devices => {
+            // Handy: hohes Rechteck mit Punkt unten.
+            painter.rect_stroke(rect(-5.0, -9.0, 5.0, 9.0), round(2.0), stroke);
+            painter.circle_filled(at(0.0, 6.0), round(1.0), color);
+        }
         Tab::System => {
             // Zahnrad: Ring mit acht Zähnen.
             painter.circle_stroke(at(0.0, 0.0), round(4.0), stroke);

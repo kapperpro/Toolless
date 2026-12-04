@@ -88,6 +88,7 @@ fn bytes_were_encrypted(path: &std::path::Path) -> bool {
         .unwrap_or(true)
 }
 
+#[derive(Clone)]
 pub struct NoteStore {
     dir: PathBuf,
 }

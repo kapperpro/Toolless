@@ -150,6 +150,15 @@ pub struct SavedCountdown {
     pub secs: u32,
 }
 
+/// Gespeichertes Gerät für Wake on LAN.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedWolDevice {
+    pub name: String,
+    pub mac: String,
+    /// Broadcast-Adresse des Netzes, leer = 255.255.255.255.
+    pub broadcast: String,
+}
+
 /// Gespeicherter Wecker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedAlarm {
@@ -240,6 +249,10 @@ pub struct Settings {
     pub minecraft_folders: Vec<String>,
     /// Gemerkte Seeds: Name, Seed (Zahl oder Text) und Version.
     pub minecraft_seeds: Vec<(String, String, String)>,
+    /// Alpha: Handy-Synchronisierung und Tab „Geräte“ (Standard: aus).
+    pub devices_enabled: bool,
+    /// Geräte für Wake on LAN.
+    pub wol_devices: Vec<SavedWolDevice>,
 }
 
 impl Default for Settings {
@@ -294,6 +307,8 @@ impl Default for Settings {
             mca_selector_path: String::new(),
             minecraft_folders: Vec::new(),
             minecraft_seeds: Vec::new(),
+            wol_devices: Vec::new(),
+            devices_enabled: false,
         }
     }
 }

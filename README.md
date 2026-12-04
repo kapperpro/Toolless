@@ -4,7 +4,7 @@ A small, efficient collection of desktop tools – written **entirely in Rust**.
 The interface is native, built with [egui/eframe](https://github.com/emilk/egui) (no webview,
 no Node, no HTML), follows the look of Windows 11 and is highly customisable.
 
-Current version: **0.9.2** – see the [CHANGELOG](CHANGELOG.md). License: [GNU AGPL v3.0](LICENSE).
+Current version: **0.9.3** – see the [CHANGELOG](CHANGELOG.md). License: [GNU AGPL v3.0](LICENSE).
 
 | Module | Implementation |
 | --- | --- |
@@ -20,10 +20,32 @@ Current version: **0.9.2** – see the [CHANGELOG](CHANGELOG.md). License: [GNU 
 | Prevent sleep | `keepawake`, switchable in the app and in the tray |
 | Autostart | `auto-launch`, starts with `--minimized` straight into the tray |
 | Background mode | Closing hides the window; tray icon (`tray-icon`) with a menu |
+| Devices (alpha) | Connects the Android app “Toolless Mobile”: notes, snippets and Spotify on the phone, Wake on LAN with online status – off by default |
 
 ## Install
 
 Ready-made installers are available under [Releases](https://github.com/kapperpro/toolless/releases).
+
+## Devices (alpha)
+
+An experimental connection to the companion Android app “Toolless Mobile” (not published yet).
+It is **off by default**. Turn it on under Settings › Experimental › “Devices (alpha)”; a warning
+explains that it may not work reliably. Afterwards the “Devices” tab appears.
+
+- **Pairing:** The tab shows a 6-digit code (valid for 10 minutes, one device per code). On the
+  same Wi-Fi the app finds the PC by itself; from anywhere it connects through
+  [Tailscale](https://tailscale.com) using the PC's Tailscale address.
+- **What the phone can do:** read and edit notes (images are shown, new images are added on the
+  PC), use and edit snippets, copy text into the PC's clipboard and control Spotify.
+- **Wake on LAN:** after pairing the PC appears in the app's wake list with its MAC address.
+  The app shows the status: online, sleeping (Toolless reports it right before Windows goes to
+  sleep) or off.
+- **Network:** Toolless listens on TCP port 47800 and answers discovery on UDP port 47801. If the
+  Windows firewall blocks the phone, the tab shows a button that allows these ports for the local
+  network and Tailscale only (asks once for administrator rights). The installer adds the same
+  rule.
+- **Security:** each phone gets its own key at pairing and can be removed in the tab. On Wi-Fi
+  the data is sent unencrypted; over Tailscale it is encrypted by WireGuard.
 
 ## Spotify
 
@@ -108,6 +130,7 @@ All data is stored in the system's data folder (`%APPDATA%\Toolless` on Windows)
 - `toolless.dat` – saved clipboard entries and settings
 - `notes/*.json` – one file per note, images under `notes/images`
 - `history.dat` – monitor history (1 to 30 days, adjustable; default 7 days)
+- `devices.dat` – paired phones (Devices, alpha)
 
 The files are encrypted with Windows data protection (DPAPI). The key is tied to the
 Windows account: other users and other computers cannot read the files – whoever is signed in
@@ -123,6 +146,7 @@ are stored unencrypted.
 ├─ aufraeumen.ps1          cleans up build leftovers, backups and saved data
 ├─ assets/                 app icon (PNG + raw data for window and tray)
 ├─ executable/             Inno Setup script and installer graphics
+├─ devices/                Devices (alpha): sync server, Wake on LAN, “Devices” tab
 └─ src/
    ├─ main.rs              entry point, window options, single instance
    ├─ app.rs               title bar, sidebar, module switching, messages, refresh (F5)
@@ -143,8 +167,8 @@ are stored unencrypted.
 
 - **Refresh:** Every tab has a "Refresh" button at the top right (key F5) that reloads the view.
 - **Autostart in dev mode** registers the debug `exe`. Use the release build for everyday use.
-- **Other systems:** Media control, app icons and encryption exist only on Windows;
-- Linux and Macoes are curently not supportet
+- **Other systems:** Media control, app icons and encryption exist only on Windows.
+  Linux and macOS are currently not supported.
 
 ## License
 

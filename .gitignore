@@ -1,17 +1,32 @@
 # Build
 /target
-# Editor / System
+
+# Editor / system
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
-# Persönliche Daten gehören nie ins Repository
+
+# Personal data never belongs in the repository
 *.dat
 *.tlbackup
 toolless-sicherung*
-# Überbleibsel der früheren Tauri-Version
+
+# Leftovers of the old Tauri/web version
 /toolles/
 /src-tauri/
 /node_modules/
 /dist/
+/index.html
+/package.json
+/package-lock.json
+/tsconfig.json
+/vite.config.ts
+
+# Local helper output
+/Claude outputs/
+
+# Installer build output
+/executable/output/
+

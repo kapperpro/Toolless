@@ -41,6 +41,8 @@ pub struct ClipboardView {
     textures: HashMap<String, TextureHandle>,
     broken: HashSet<String>,
     loaded: bool,
+    /// Stand der Handy-Synchronisierung beim letzten Laden.
+    sync_seen: u64,
     items: Vec<ClipItem>,
     /// Aktueller Inhalt der System-Zwischenablage (nur zur Anzeige/Übernahme).
     system: String,
@@ -289,6 +291,11 @@ impl ClipboardView {
 
     pub fn ui(&mut self, ui: &mut Ui, shared: &mut Shared) {
         let p = shared.palette;
+        let generation = shared.sync.generation();
+        if generation != self.sync_seen {
+            self.sync_seen = generation;
+            self.loaded = false;
+        }
         if !self.loaded {
             self.loaded = true;
             match clipboard::list(&shared.db) {

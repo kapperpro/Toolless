@@ -212,6 +212,8 @@ fn show_folder(
 #[derive(Default)]
 pub struct NotesView {
     loaded: bool,
+    /// Stand der Handy-Synchronisierung beim letzten Laden.
+    sync_seen: u64,
     notes: Vec<Note>,
     active: Option<String>,
     /// Geladene Bild-Texturen je Dateiname.
@@ -418,8 +420,14 @@ impl NotesView {
 
     pub fn ui(&mut self, ui: &mut Ui, shared: &mut Shared) {
         let p = shared.palette;
+        let generation = shared.sync.generation();
+        if generation != self.sync_seen {
+            self.sync_seen = generation;
+            self.loaded = false;
+        }
         if !self.loaded {
             self.loaded = true;
+            let keep = self.active.take();
             match shared.notes.list() {
                 Ok(mut notes) => {
                     // Ältere Notizen führten Bilder als Anhang – sie wandern ans Textende.
@@ -436,7 +444,10 @@ impl NotesView {
                             let _ = shared.notes.save(note);
                         }
                     }
-                    self.active = notes.first().map(|note| note.id.clone());
+                    // Die geöffnete Notiz bleibt offen, wenn es sie noch gibt.
+                    self.active = keep
+                        .filter(|id| notes.iter().any(|note| &note.id == id))
+                        .or_else(|| notes.first().map(|note| note.id.clone()));
                     self.notes = notes;
                 }
                 Err(err) => shared.notify(err),

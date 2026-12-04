@@ -25,6 +25,7 @@ use crate::{
     platform::{self, NativeWindow},
     services::{
         monitor::MonitorHandle, notes::NoteStore, power::PowerState, spotify::SpotifyHandle,
+        sync::SyncHandle,
     },
     settings::{Appearance, Language, Settings},
     theme::{self, Palette},
@@ -34,6 +35,7 @@ use crate::{
         calculator::CalculatorView,
         clipboard::ClipboardView,
         clock::ClockView,
+        devices::DevicesView,
         games::GamesView,
         icons,
         launcher::LauncherView,
@@ -61,6 +63,8 @@ pub struct Shared {
     pub spotify: SpotifyHandle,
     pub monitor: MonitorHandle,
     pub notes: NoteStore,
+    /// Verbindung zur Handy-App.
+    pub sync: SyncHandle,
     pub settings: Settings,
     /// Ordner mit Datenspeicher und Notizen.
     pub data_dir: PathBuf,
@@ -102,11 +106,12 @@ pub enum Tab {
     Minecraft,
     Games,
     Clock,
+    Devices,
     System,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Spotify,
         Tab::Clipboard,
         Tab::Notes,
@@ -116,6 +121,7 @@ impl Tab {
         Tab::Minecraft,
         Tab::Games,
         Tab::Clock,
+        Tab::Devices,
         Tab::System,
     ];
 
@@ -131,12 +137,15 @@ impl Tab {
             Tab::Minecraft => "minecraft",
             Tab::Games => "games",
             Tab::Clock => "clock",
+            Tab::Devices => "devices",
             Tab::System => "system",
         }
     }
 
     fn from_key(key: &str) -> Option<Tab> {
-        Tab::ALL.into_iter().find(|tab| tab.key() == key)
+        Tab::ALL
+            .into_iter()
+            .find(|tab| tab.key() == key && tab.available())
     }
 
     pub fn label(self) -> &'static str {
@@ -154,8 +163,14 @@ impl Tab {
             Tab::Minecraft => "Minecraft",
             Tab::Games => "Spielzeit",
             Tab::Clock => "Uhr",
+            Tab::Devices => "Geräte",
             Tab::System => "Einstellungen",
         }
+    }
+
+    /// Der Tab „Geräte“ erscheint nur, wenn die Alpha-Funktion eingeschaltet ist.
+    pub fn available(self) -> bool {
+        self != Tab::Devices || DEVICES_ENABLED.load(Ordering::Relaxed)
     }
 
     /// Die Einstellungen sind immer auch über das Zahnrad oben rechts erreichbar.
@@ -174,6 +189,10 @@ pub fn ordered_tabs(settings: &Settings) -> Vec<Tab> {
         .iter()
         .filter_map(|key| Tab::from_key(key));
     for tab in saved.chain(Tab::ALL) {
+        // Ohne den Ordner `devices` gibt es den Tab „Geräte“ nicht.
+        if !tab.available() {
+            continue;
+        }
         if !tabs.contains(&tab) {
             tabs.push(tab);
         }
@@ -258,6 +277,7 @@ pub struct App {
     monitor_view: MonitorView,
     minecraft_view: MinecraftView,
     games_view: GamesView,
+    devices_view: DevicesView,
     clock_view: ClockView,
 
     /// Zweite Ansicht der Einstellungen für das große Fenster.
@@ -286,7 +306,36 @@ fn install_system_font(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+/// Spiegelt `Settings::devices_enabled` für [`Tab::available`].
+static DEVICES_ENABLED: AtomicBool = AtomicBool::new(false);
+
 impl App {
+    /// Startet oder sperrt die Handy-Synchronisierung, wenn der Schalter geändert wurde.
+    fn sync_devices_setting(&mut self, ctx: &egui::Context) {
+        let wanted = self.shared.settings.devices_enabled;
+        if DEVICES_ENABLED.swap(wanted, Ordering::Relaxed) == wanted {
+            return;
+        }
+        if wanted && !self.shared.sync.started() {
+            match NoteStore::new(&self.shared.data_dir) {
+                Ok(notes) => {
+                    self.shared.sync = SyncHandle::start(
+                        Arc::clone(&self.shared.db),
+                        notes,
+                        self.shared.spotify.clone(),
+                        self.shared.data_dir.clone(),
+                        ctx.clone(),
+                    );
+                }
+                Err(err) => self.shared.notify(err),
+            }
+        }
+        self.shared.sync.set_enabled(wanted);
+        if !wanted && self.tab == Tab::Devices {
+            self.select_tab(Tab::System);
+        }
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>, visible: bool) -> AppResult<Self> {
         let data_dir = dirs::data_dir()
             .ok_or_else(|| AppError::other("Datenordner des Systems nicht gefunden"))?
@@ -299,8 +348,20 @@ impl App {
         let quit = Arc::new(AtomicBool::new(false));
         let spotify = SpotifyHandle::spawn(cc.egui_ctx.clone());
         install_system_font(&cc.egui_ctx);
-
         let settings = Settings::load(&db);
+        // Sync-Server für die Handy-App (Alpha) – nur, wenn er eingeschaltet ist.
+        let sync = if settings.devices_enabled {
+            SyncHandle::start(
+                Arc::clone(&db),
+                NoteStore::new(&data_dir)?,
+                spotify.clone(),
+                data_dir.clone(),
+                cc.egui_ctx.clone(),
+            )
+        } else {
+            SyncHandle::inactive()
+        };
+        DEVICES_ENABLED.store(settings.devices_enabled, Ordering::Relaxed);
         // Der Monitor zeichnet ab jetzt im Hintergrund auf.
         let monitor = MonitorHandle::spawn(
             data_dir.join("history.dat"),
@@ -361,6 +422,7 @@ impl App {
                 spotify,
                 monitor,
                 notes: NoteStore::new(&data_dir)?,
+                sync,
                 settings,
                 data_dir,
                 now: 0.0,
@@ -376,6 +438,7 @@ impl App {
             monitor_view: MonitorView::default(),
             minecraft_view: MinecraftView::default(),
             games_view: GamesView::default(),
+            devices_view: DevicesView::default(),
             clock_view,
 
             popup_view: SystemView::default(),
@@ -651,6 +714,13 @@ impl App {
                     Tab::Launcher => self.launcher_view.refresh(ctx),
                     Tab::Monitor => self.monitor_view.refresh(ctx, &mut self.shared),
                     Tab::Minecraft => self.minecraft_view.reload(&self.shared),
+                    Tab::Devices => {
+                        let handle = self.shared.sync.clone();
+                        std::thread::spawn(move || {
+                            handle.refresh_network();
+                            handle.check_firewall();
+                        });
+                    }
                     _ => {}
                 }
                 ctx.request_repaint();
@@ -681,6 +751,7 @@ impl App {
                         Tab::Minecraft => self.minecraft_view.ui(ui, &mut self.shared),
                         Tab::Games => self.games_view.ui(ui, &mut self.shared),
                         Tab::Clock => self.clock_view.ui(ui, &mut self.shared),
+                        Tab::Devices => self.devices_view.ui(ui, &mut self.shared),
                         Tab::System => {}
                         Tab::Notes => {}
                     }
@@ -815,6 +886,7 @@ impl eframe::App for App {
                     self.sent_interval,
                 ));
         }
+        self.sync_devices_setting(ctx);
         if self.sent_history_days != self.shared.settings.history_days {
             self.sent_history_days = self.shared.settings.history_days;
             self.shared

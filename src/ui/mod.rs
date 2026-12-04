@@ -5,6 +5,8 @@ pub mod blackout;
 pub mod calculator;
 pub mod clipboard;
 pub mod clock;
+#[path = "../../devices/ui.rs"]
+pub mod devices;
 pub mod games;
 pub mod icons;
 pub mod launcher;

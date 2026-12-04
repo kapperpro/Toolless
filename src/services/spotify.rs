@@ -13,7 +13,7 @@
 use std::{
     process,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
         Arc, Mutex, MutexGuard,
     },
@@ -26,6 +26,15 @@ use eframe::egui;
 use crate::error::{AppError, AppResult};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(1000);
+/// So lange wird nach der letzten Anfrage der Handy-App weiter abgefragt.
+const REMOTE_POLL_MS: u64 = 10_000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 /// Aufträge der GUI (bzw. des Tray-Menüs) an den Worker.
 #[derive(Debug, Clone, Copy)]
@@ -119,10 +128,13 @@ pub struct Snapshot {
 }
 
 /// Griff der GUI auf den Medien-Worker.
+#[derive(Clone)]
 pub struct SpotifyHandle {
     tx: Sender<Command>,
     shared: Arc<Mutex<Snapshot>>,
     polling: Arc<AtomicBool>,
+    /// Bis zu diesem Zeitpunkt (ms seit 1970) wird auch für die Handy-App abgefragt.
+    remote_until: Arc<AtomicU64>,
 }
 
 fn lock(shared: &Mutex<Snapshot>) -> MutexGuard<'_, Snapshot> {
@@ -136,11 +148,13 @@ impl SpotifyHandle {
         let (tx, rx) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let polling = Arc::new(AtomicBool::new(false));
+        let remote_until = Arc::new(AtomicU64::new(0));
 
         let worker = Worker {
             rx,
             shared: Arc::clone(&shared),
             polling: Arc::clone(&polling),
+            remote_until: Arc::clone(&remote_until),
             repaint,
             art_key: String::new(),
             art_loaded: false,
@@ -158,6 +172,7 @@ impl SpotifyHandle {
             tx,
             shared,
             polling,
+            remote_until,
         }
     }
 
@@ -182,12 +197,19 @@ impl SpotifyHandle {
     pub fn set_polling(&self, enabled: bool) {
         self.polling.store(enabled, Ordering::Relaxed);
     }
+
+    /// Die Handy-App fragt den Zustand ab: einige Sekunden lang weiter aktualisieren.
+    pub fn keep_polling_remote(&self) {
+        self.remote_until
+            .store(now_ms() + REMOTE_POLL_MS, Ordering::Relaxed);
+    }
 }
 
 struct Worker {
     rx: Receiver<Command>,
     shared: Arc<Mutex<Snapshot>>,
     polling: Arc<AtomicBool>,
+    remote_until: Arc<AtomicU64>,
     repaint: egui::Context,
     /// Titel, für den das Cover zuletzt angefragt wurde.
     art_key: String,
@@ -213,7 +235,8 @@ impl Worker {
                     result
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    if !self.polling.load(Ordering::Relaxed) {
+                    let remote = self.remote_until.load(Ordering::Relaxed) > now_ms();
+                    if !self.polling.load(Ordering::Relaxed) && !remote {
                         continue;
                     }
                     Ok(())

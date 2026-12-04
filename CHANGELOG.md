@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.3
+
+- **Devices (alpha):** new tab that connects the Android app “Toolless Mobile”. Off by default; turning it on under Settings › Experimental shows a warning that it may not work reliably.
+  - Pair a phone with a 6-digit code. On the same Wi-Fi the app finds the PC automatically, from anywhere it connects through Tailscale.
+  - Notes (with images), snippets and Spotify control on the phone.
+  - Wake on LAN with online, sleeping and off status. Toolless reports when Windows goes to sleep.
+  - Firewall check and a one-click button to allow the phone through the Windows firewall.
+- **Installer:** Inno Setup script with its own wizard graphics, app icon, license page, German and English, optional desktop shortcut and firewall rule for Devices.
+- **README** translated to English and updated.
+
 ## v0.9.2
 
 - **Startup page** in the Task Manager: enable, disable and sort startup entries.
@@ -14,5 +24,6 @@
 ## Coming next
 
 - Built-in seed map and save/chunk selector in the Minecraft tab.
+- Release of the Android app “Toolless Mobile”.
 - Linux and macOS releases.
 - And more.
