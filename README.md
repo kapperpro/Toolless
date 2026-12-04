@@ -20,7 +20,7 @@ Current version: **0.9.3** – see the [CHANGELOG](CHANGELOG.md). License: [GNU 
 | Prevent sleep | `keepawake`, switchable in the app and in the tray |
 | Autostart | `auto-launch`, starts with `--minimized` straight into the tray |
 | Background mode | Closing hides the window; tray icon (`tray-icon`) with a menu |
-| Devices (alpha) | Connects the Android app “Toolless Mobile”: notes, snippets and Spotify on the phone, Wake on LAN with online status – off by default |
+| Devices (alpha) | Connects the Android app “Toolless Mobile”: notes, snippets and Spotify on the phone, Wake on LAN with online status – off by default (The mobile app will be released once these functions have more functionality, probably at the beta stage.)|
 
 ## Install
 
